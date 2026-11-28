@@ -1,52 +1,75 @@
-name: 'Stet: guardrails for AI coding agents'
-description: 'Fail PRs where AI coding agents changed files outside the task, touched protected paths or broke locked behaviours.'
+name: 'Stet: PR reports for AI-written code'
+description: 'Posts one comment on every PR: what the AI change broke vs main, tests deleted or weakened, checks switched off, and files outside the task. Zero config.'
 author: 'Shamaz Khan'
 branding:
   icon: 'shield'
   color: 'yellow'
 
 inputs:
-  guard:
-    description: 'Run stet guard (files changed outside the task scope or in protected paths).'
+  comment:
+    description: 'Post the Stet report as one comment on the pull request, updated on every push.'
     required: false
     default: 'true'
-  check:
-    description: 'Run stet check (locked behaviours). Install your project dependencies before this step.'
+  install:
+    description: '"auto" installs dependencies from your lockfiles (npm, pnpm, yarn, pip, poetry) so tests can run. "none" if an earlier step already installed them.'
     required: false
-    default: 'true'
-  warn-only:
-    description: 'Report guard violations as warnings instead of failing the job.'
+    default: 'auto'
+  fail-on:
+    description: '"breaks" fails the job when the PR breaks a test or lock, or changes files outside the task scope. "any" also fails on red flags. "never" only reports.'
     required: false
-    default: 'false'
+    default: 'breaks'
   pr-format:
-    description: 'On pull requests, fail if the PR description does not follow the repo format set by Stet (stet pr lint). Needs stet-cli 0.7.0 or newer.'
+    description: 'Also fail if the PR description does not follow the repo format set by Stet (stet pr lint).'
     required: false
     default: 'false'
-  only:
-    description: 'Run only these locks, e.g. "L1,L3". Default: all.'
-    required: false
-    default: ''
   base:
     description: 'Commit or branch to compare against. Default: the merge base with the pull request target branch (or the previous commit on push).'
     required: false
     default: ''
   version:
-    description: 'stet-cli version to run.'
+    description: 'stet-cli version to run (0.9.0 or newer).'
     required: false
     default: 'latest'
   node-version:
     description: 'Node.js version (18 or newer).'
     required: false
     default: '20'
+  python-version:
+    description: 'Python version, used when the repo has Python projects.'
+    required: false
+    default: '3.12'
   working-directory:
-    description: 'Folder that contains .stet/ (for monorepos).'
+    description: 'Folder to run in (for monorepos).'
     required: false
     default: '.'
+  github-token:
+    description: 'Token used to post the comment. The default workflow token works; it needs pull-requests: write.'
+    required: false
+    default: ${{ github.token }}
+  warn-only:
+    description: 'Deprecated in v2: same as fail-on: never.'
+    required: false
+    default: 'false'
+  guard:
+    description: 'Kept for v1 workflows. v2 always runs the full report.'
+    required: false
+    default: 'true'
+  check:
+    description: 'Kept for v1 workflows. v2 always runs the full report.'
+    required: false
+    default: 'true'
+  only:
+    description: 'Kept for v1 workflows.'
+    required: false
+    default: ''
 
 outputs:
   result:
-    description: '"pass", "guard-failed", "check-failed", "format-failed" or "failed".'
+    description: '"pass", "warnings", "problems" or "format-failed".'
     value: ${{ steps.stet.outputs.result }}
+  report:
+    description: 'Path to the Markdown report.'
+    value: ${{ steps.stet.outputs.report }}
 
 runs:
   using: 'composite'
@@ -54,16 +77,20 @@ runs:
     - uses: actions/setup-node@v4
       with:
         node-version: ${{ inputs.node-version }}
+    - if: inputs.install == 'auto' && hashFiles('**/requirements*.txt', '**/pyproject.toml', '**/Pipfile', '**/poetry.lock') != ''
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
     - id: stet
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        STET_GUARD: ${{ inputs.guard }}
-        STET_CHECK: ${{ inputs.check }}
-        STET_WARN: ${{ inputs.warn-only }}
-        STET_ONLY: ${{ inputs.only }}
+        STET_COMMENT: ${{ inputs.comment }}
+        STET_INSTALL: ${{ inputs.install }}
+        STET_FAIL_ON: ${{ inputs.warn-only == 'true' && 'never' || inputs.fail-on }}
         STET_PR_FORMAT: ${{ inputs.pr-format }}
         STET_BASE: ${{ inputs.base }}
         STET_VERSION: ${{ inputs.version }}
         STET_PUSH_BEFORE: ${{ github.event.before }}
+        STET_TOKEN: ${{ inputs.github-token }}
       run: bash "$GITHUB_ACTION_PATH/stet-action.sh"
