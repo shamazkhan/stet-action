@@ -1,5 +1,5 @@
 name: 'Stet: PR reports for AI-written code'
-description: 'Posts one comment on every PR: what the AI change broke vs main, tests deleted or weakened, checks switched off, and files outside the task. Zero config.'
+description: 'One comment on every PR: what an AI change broke vs main, tests weakened or skipped, files outside the task.'
 author: 'Shamaz Khan'
 branding:
   icon: 'shield'
