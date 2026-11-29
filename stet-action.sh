@@ -6,6 +6,8 @@ STET="${STET_BIN:-npx -y stet-cli@${STET_VERSION:-latest}}"   # STET_BIN: for te
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 OUTPUT="${GITHUB_OUTPUT:-/dev/null}"
 REPORT="${RUNNER_TEMP:-/tmp}/stet-report.md"
+SUMMARY_JSON="${RUNNER_TEMP:-/tmp}/stet-summary.json"
+rm -f "$SUMMARY_JSON"
 export NO_COLOR=1 STET_NO_UPDATE_CHECK=1 STET_TELEMETRY=0
 
 # 1. What to compare against: explicit input, the PR's merge base, or the previous commit on push.
@@ -51,7 +53,8 @@ if [ "${STET_INSTALL:-auto}" = "auto" ]; then
 fi
 
 # 3. The report.
-args=(report --base "$BASE" --out "$REPORT")
+args=(report --base "$BASE" --out "$REPORT" --summary-json "$SUMMARY_JSON")
+[ "${STET_ANNOTATE:-true}" = "true" ] && args+=(--annotate)
 [ "${STET_FAIL_ON:-breaks}" = "any" ] && args+=(--strict)
 echo "::group::stet report (compared with ${BASE:0:12})"
 $STET "${args[@]}"; report_rc=$?
@@ -76,11 +79,14 @@ if [ "${STET_PR_FORMAT:-false}" = "true" ] && [ -n "${GITHUB_EVENT_PATH:-}" ] &&
   fi
 fi
 
-# 5. Job summary and PR comment.
+# 5. Job summary, PR comment and the "Stet" check.
 cat "$REPORT" >> "$SUMMARY"
 echo "report=$REPORT" >> "$OUTPUT"
 if [ "${STET_COMMENT:-true}" = "true" ]; then
   node "$GITHUB_ACTION_PATH/comment.js" "$REPORT" || true
+fi
+if [ "${STET_STATUS_CHECK:-true}" = "true" ]; then
+  node "$GITHUB_ACTION_PATH/check.js" "$SUMMARY_JSON" "$REPORT" || true
 fi
 
 # 6. Result.

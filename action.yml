@@ -1,6 +1,6 @@
 name: 'Stet: PR reports for AI-written code'
 description: 'One comment on every PR: what an AI change broke vs main, tests weakened or skipped, files outside the task.'
-author: 'Shamaz Khan'
+author: 'Stet'
 branding:
   icon: 'shield'
   color: 'yellow'
@@ -8,6 +8,14 @@ branding:
 inputs:
   comment:
     description: 'Post the Stet report as one comment on the pull request, updated on every push.'
+    required: false
+    default: 'true'
+  annotate:
+    description: 'Put each red flag on its exact line in the PR "Files changed" tab (GitHub annotations).'
+    required: false
+    default: 'true'
+  status-check:
+    description: 'Add a "Stet" check to the PR with a one-line result. Needs checks: write; skipped with a note without it.'
     required: false
     default: 'true'
   install:
@@ -43,7 +51,7 @@ inputs:
     required: false
     default: '.'
   github-token:
-    description: 'Token used to post the comment. The default workflow token works; it needs pull-requests: write.'
+    description: 'Token used to post the comment and the check. The default workflow token works; it needs pull-requests: write (and checks: write for the check).'
     required: false
     default: ${{ github.token }}
   warn-only:
@@ -86,6 +94,8 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         STET_COMMENT: ${{ inputs.comment }}
+        STET_ANNOTATE: ${{ inputs.annotate }}
+        STET_STATUS_CHECK: ${{ inputs.status-check }}
         STET_INSTALL: ${{ inputs.install }}
         STET_FAIL_ON: ${{ inputs.warn-only == 'true' && 'never' || inputs.fail-on }}
         STET_PR_FORMAT: ${{ inputs.pr-format }}
